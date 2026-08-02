@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <property name="LOG_DIR" value="logs/payment-service"/>
+    <property name="SERVICE_NAME" value="payment-service"/>
+    <include resource="logback-common.xml"/>
+</configuration>

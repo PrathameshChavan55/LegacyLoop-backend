@@ -1,0 +1,66 @@
+name: Backend CD
+
+# Deploys to a single EC2 host over SSH. Simple on purpose: an ECR + ECS pipeline is more
+# impressive on paper and far more time to debug when something goes wrong.
+#
+# Required repository secrets:
+#   EC2_HOST         public IP or DNS of the instance
+#   EC2_USER         usually 'ubuntu'
+#   EC2_SSH_KEY      the private key matching the instance key pair
+#   ENV_FILE         the full contents of the production .env
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Build and deploy to EC2
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Verify it compiles before touching the server
+        env:
+          JWT_SECRET: Y2ktb25seS1kdW1teS1zZWNyZXQtdGhhdC1pcy1sb25nLWVub3VnaC1mb3ItaHM1MTItc2lnbmluZy1pbi1jaQ==
+          INTERNAL_API_KEY: ci-internal-key
+        run: mvn -B clean package -DskipTests
+
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script_stop: true
+          script: |
+            set -e
+            cd ~/LegacyLoop-backend
+            git pull origin main
+            cat > .env << 'ENVEOF'
+            ${{ secrets.ENV_FILE }}
+            ENVEOF
+            docker compose build
+            docker compose up -d
+            docker image prune -f
+            sleep 45
+            docker compose ps
+
+      - name: Smoke test the gateway
+        run: |
+          for i in {1..10}; do
+            if curl -fsS http://${{ secrets.EC2_HOST }}:8080/actuator/health | grep -q UP; then
+              echo "Gateway is up"; exit 0
+            fi
+            echo "Waiting for the gateway... ($i/10)"; sleep 15
+          done
+          echo "Gateway did not come up in time"; exit 1

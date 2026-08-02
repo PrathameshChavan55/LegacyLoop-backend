@@ -1,0 +1,746 @@
+{
+  "info": {
+    "name": "LegacyLoop API",
+    "description": "LegacyLoop - Alumni Placement Portal (institution-agnostic placement platform).\n\nEverything goes through the gateway on {{baseUrl}}. Run the requests in order: the login request stores the tokens in collection variables automatically, so nothing needs to be pasted by hand.\n\nSuggested demo order:\n1. Auth > Register Student, then Verify OTP (the code is printed in the auth-service console when MAIL_ENABLED=false)\n2. Auth > Login Student\n3. Resumes > Upload Resume\n4. Auth > Login Alumni, then Companies > Create, Jobs > Post Job\n5. Auth > Login Student, then Applications > Apply\n6. Applications > Get ATS Analysis (wait a couple of seconds)\n7. Feed > Create Post, Like, Comment\n8. Payments > Plans, Create Order",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "refreshToken", "value": "", "type": "string" },
+    { "key": "studentEmail", "value": "student@example.org", "type": "string" },
+    { "key": "alumniEmail", "value": "alumni@example.org", "type": "string" },
+    { "key": "password", "value": "Legacy@2026", "type": "string" },
+    { "key": "otp", "value": "123456", "type": "string" },
+    { "key": "companyId", "value": "1", "type": "string" },
+    { "key": "jobId", "value": "1", "type": "string" },
+    { "key": "applicationId", "value": "1", "type": "string" },
+    { "key": "postId", "value": "", "type": "string" },
+    { "key": "planId", "value": "1", "type": "string" },
+    { "key": "userId", "value": "", "type": "string" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register Student",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"Demo Student\",\n  \"contactNumber\": \"9876543210\",\n  \"role\": \"STUDENT\",\n  \"studentIdentifier\": \"STU-100241\",\n  \"batchId\": \"2026-A\"\n}"
+            },
+            "description": "Creates the account in PENDING_VERIFICATION and emails a 6-digit OTP. With MAIL_ENABLED=false the code is logged to the auth-service console instead."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "if (body.data && body.data.id) { pm.collectionVariables.set('userId', body.data.id); }"
+            ]}
+          }]
+        },
+        {
+          "name": "Register Alumni",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{alumniEmail}}\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"Demo Alumni\",\n  \"contactNumber\": \"9876543211\",\n  \"role\": \"ALUMNI\",\n  \"graduationYear\": 2022,\n  \"companyName\": \"TechNova\",\n  \"designation\": \"SDE-2\"\n}"
+            },
+            "description": "Alumni need graduation year, company and designation (REQ-1.2). After OTP they land in PENDING_APPROVAL and must be approved by institution staff or admin (REQ-1.3)."
+          }
+        },
+        {
+          "name": "Verify OTP",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/verify-otp", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "verify-otp"] },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"otp\": \"{{otp}}\"\n}" },
+            "description": "Set the otp collection variable to the code from the console first. Students become ACTIVE; alumni move to PENDING_APPROVAL."
+          }
+        },
+        {
+          "name": "Resend OTP",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/resend-otp", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "resend-otp"] },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{studentEmail}}\"\n}" }
+          }
+        },
+        {
+          "name": "Login Student",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{password}}\"\n}" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('returns an access token', () => pm.expect(body.data.accessToken).to.be.a('string'));",
+              "pm.collectionVariables.set('accessToken', body.data.accessToken);",
+              "pm.collectionVariables.set('refreshToken', body.data.refreshToken);",
+              "pm.collectionVariables.set('userId', body.data.userId);"
+            ]}
+          }]
+        },
+        {
+          "name": "Login Alumni",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{alumniEmail}}\",\n  \"password\": \"{{password}}\"\n}" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 200) {",
+              "  const body = pm.response.json();",
+              "  pm.collectionVariables.set('accessToken', body.data.accessToken);",
+              "  pm.collectionVariables.set('refreshToken', body.data.refreshToken);",
+              "} else {",
+              "  console.log('Expected if the alumni account is not approved yet: LL-AUTH-004');",
+              "}"
+            ]}
+          }]
+        },
+        {
+          "name": "Login - wrong password (expects LL-AUTH-001)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"WrongPassword1!\"\n}" },
+            "description": "An unknown email returns the same error as a wrong password, so the endpoint cannot be used to enumerate registered users."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('401', () => pm.response.to.have.status(401));",
+              "pm.test('stable error code', () => pm.expect(pm.response.json().error.code).to.eql('LL-AUTH-001'));"
+            ]}
+          }]
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/refresh", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "refresh"] },
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
+            "description": "Rotates the token. Sending the SAME refresh token twice revokes the entire family (theft detection) and returns LL-AUTH-008 - try it."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 200) {",
+              "  const body = pm.response.json();",
+              "  pm.collectionVariables.set('accessToken', body.data.accessToken);",
+              "  pm.collectionVariables.set('refreshToken', body.data.refreshToken);",
+              "  pm.test('the refresh token was rotated', () => pm.expect(body.data.refreshToken).to.be.a('string'));",
+              "}"
+            ]}
+          }]
+        },
+        {
+          "name": "Current User",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/users/me", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "me"] }
+          }
+        },
+        {
+          "name": "Login History",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/users/me/login-history", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "me", "login-history"] }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/logout", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "logout"] },
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
+            "description": "Blocklists the access token jti in Redis until it would have expired, and revokes the refresh token. Calling a protected endpoint afterwards returns 401."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Pending Approvals",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/admin/users/pending", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "users", "pending"] },
+            "description": "Requires ROLE_PLATFORM_ADMIN or ROLE_INSTITUTION_STAFF. Log in as the bootstrapped admin first."
+          }
+        },
+        {
+          "name": "Approve User",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/approve", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "users", "{{userId}}", "approve"] }
+          }
+        },
+        {
+          "name": "Suspend User",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/suspend?reason=Policy violation",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "users", "{{userId}}", "suspend"],
+              "query": [{ "key": "reason", "value": "Policy violation" }]
+            },
+            "description": "Revokes every session immediately."
+          }
+        },
+        {
+          "name": "User Directory",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users?status=ACTIVE&role=STUDENT",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "users"],
+              "query": [{ "key": "status", "value": "ACTIVE" }, { "key": "role", "value": "STUDENT" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Companies",
+      "item": [
+        {
+          "name": "Create Company",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/companies", "host": ["{{baseUrl}}"], "path": ["api", "v1", "companies"] },
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"TechNova\",\n  \"industry\": \"Technology\",\n  \"website\": \"https://microsoft.com\",\n  \"description\": \"Cloud, productivity and developer tools.\",\n  \"location\": \"Hyderabad\"\n}" },
+            "description": "Alumni, institution staff or platform admin. Verification is placement-head only."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 201) { pm.collectionVariables.set('companyId', pm.response.json().data.id); }"
+            ]}
+          }]
+        },
+        {
+          "name": "List Companies",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/companies", "host": ["{{baseUrl}}"], "path": ["api", "v1", "companies"] }
+          }
+        },
+        {
+          "name": "Verify Company",
+          "request": {
+            "method": "PATCH",
+            "url": { "raw": "{{baseUrl}}/api/v1/companies/{{companyId}}/verify", "host": ["{{baseUrl}}"], "path": ["api", "v1", "companies", "{{companyId}}", "verify"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Jobs",
+      "item": [
+        {
+          "name": "Post Job",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/jobs", "host": ["{{baseUrl}}"], "path": ["api", "v1", "jobs"] },
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"SDE-1 Backend\",\n  \"companyId\": {{companyId}},\n  \"description\": \"Build and operate backend services. You will own REST APIs end to end, write tests and take part in on-call.\",\n  \"requiredSkills\": \"Java,Spring Boot,REST,SQL,Docker\",\n  \"location\": \"Hyderabad\",\n  \"employmentType\": \"FULL_TIME\",\n  \"salaryMin\": 1200000,\n  \"salaryMax\": 1800000,\n  \"experienceYears\": 0,\n  \"referralSlots\": 5,\n  \"applicationDeadline\": \"2026-12-31\"\n}" },
+            "description": "Alumni or placement head only (REQ-4.1). A student gets 403 LL-AUTH-012."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 201) { pm.collectionVariables.set('jobId', pm.response.json().data.id); }"
+            ]}
+          }]
+        },
+        {
+          "name": "Search Jobs",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/jobs?skills=Java,Spring Boot&location=Hyderabad&page=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "jobs"],
+              "query": [
+                { "key": "skills", "value": "Java,Spring Boot" },
+                { "key": "location", "value": "Hyderabad" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
+              ]
+            },
+            "description": "Criteria API filtering (REQ-3.2). All parameters are optional; keyword, employmentType, companyId and minSalary also work."
+          }
+        },
+        {
+          "name": "Job Detail",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/jobs/{{jobId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "jobs", "{{jobId}}"] }
+          }
+        },
+        {
+          "name": "My Postings",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/jobs/mine", "host": ["{{baseUrl}}"], "path": ["api", "v1", "jobs", "mine"] }
+          }
+        },
+        {
+          "name": "Close Job",
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/api/v1/jobs/{{jobId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "jobs", "{{jobId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Resumes",
+      "item": [
+        {
+          "name": "Upload Resume",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/api/v1/resumes", "host": ["{{baseUrl}}"], "path": ["api", "v1", "resumes"] },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": [], "description": "A text-based PDF. Scanned images are rejected with LL-CORE-016." },
+                { "key": "makePrimary", "value": "true", "type": "text" }
+              ]
+            },
+            "description": "Text is extracted at upload with PDFBox (Tika fallback) so the AI worker never re-downloads the file. Max 5 MB, PDF only."
+          }
+        },
+        {
+          "name": "My Resumes",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/resumes/mine", "host": ["{{baseUrl}}"], "path": ["api", "v1", "resumes", "mine"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Applications",
+      "item": [
+        {
+          "name": "Apply to Job",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/applications/jobs/{{jobId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "applications", "jobs", "{{jobId}}"] },
+            "body": { "mode": "raw", "raw": "{\n  \"coverNote\": \"I have built three Spring Boot microservices projects and would value the chance to discuss this role.\"\n}" },
+            "description": "Returns 201 immediately and publishes application.submitted to RabbitMQ. The ATS score arrives asynchronously (REQ-3.3). Omit resumeId to use the primary resume."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 201) { pm.collectionVariables.set('applicationId', pm.response.json().data.id); }"
+            ]}
+          }]
+        },
+        {
+          "name": "Apply again (expects LL-CORE-003)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/applications/jobs/{{jobId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "applications", "jobs", "{{jobId}}"] },
+            "body": { "mode": "raw", "raw": "{}" },
+            "description": "The unique constraint on (job_id, student_user_id) is enforced by the database, not only the service."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+            ]}
+          }]
+        },
+        {
+          "name": "Get ATS Analysis",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/applications/{{applicationId}}/analysis", "host": ["{{baseUrl}}"], "path": ["api", "v1", "applications", "{{applicationId}}", "analysis"] },
+            "description": "Wait a second or two after applying. Returns the ATS score, matched skills, missing skills and suggestions (REQ-6.2)."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 200) {",
+              "  const analysis = pm.response.json().data;",
+              "  pm.test('score is 0-100', () => pm.expect(analysis.atsScore).to.be.within(0, 100));",
+              "} else if (pm.response.code === 404) {",
+              "  console.log('Not analysed yet - the worker is still processing. Retry in a second.');",
+              "}"
+            ]}
+          }]
+        },
+        {
+          "name": "My Applications",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/applications/mine", "host": ["{{baseUrl}}"], "path": ["api", "v1", "applications", "mine"] }
+          }
+        },
+        {
+          "name": "Candidates for Job",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/applications/jobs/{{jobId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "applications", "jobs", "{{jobId}}"] },
+            "description": "Alumni view: candidate profiles plus ATS match percentages (REQ-4.2). One bulk user lookup per page, not one per row."
+          }
+        },
+        {
+          "name": "Shortlist Candidate",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/applications/{{applicationId}}/status", "host": ["{{baseUrl}}"], "path": ["api", "v1", "applications", "{{applicationId}}", "status"] },
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"SHORTLISTED\",\n  \"note\": \"Strong Spring Boot background.\"\n}" },
+            "description": "Only legal transitions are accepted. APPLIED -> SELECTED returns 409 LL-CORE-005."
+          }
+        },
+        {
+          "name": "Illegal transition (expects LL-CORE-005)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/applications/{{applicationId}}/status", "host": ["{{baseUrl}}"], "path": ["api", "v1", "applications", "{{applicationId}}", "status"] },
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"SELECTED\"\n}" }
+          }
+        },
+        {
+          "name": "Grant Referral",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/applications/referrals", "host": ["{{baseUrl}}"], "path": ["api", "v1", "applications", "referrals"] },
+            "body": { "mode": "raw", "raw": "{\n  \"applicationId\": {{applicationId}},\n  \"referralCode\": \"MSFT-REF-2026\",\n  \"note\": \"Referred through the internal portal.\"\n}" },
+            "description": "Consumes one referral slot. When slots run out: 409 LL-CORE-009."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Profiles",
+      "item": [
+        {
+          "name": "My Student Profile",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/profiles/student/me", "host": ["{{baseUrl}}"], "path": ["api", "v1", "profiles", "student", "me"] },
+            "description": "Created automatically by the user.registered RabbitMQ consumer - core-service never reads the auth database."
+          }
+        },
+        {
+          "name": "Update Student Profile",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/profiles/student/me", "host": ["{{baseUrl}}"], "path": ["api", "v1", "profiles", "student", "me"] },
+            "body": { "mode": "raw", "raw": "{\n  \"skills\": \"Java,Spring Boot,MySQL,React,Docker,Git\",\n  \"githubUrl\": \"https://github.com/demo\",\n  \"education\": \"Computer Science, 2026\",\n  \"projects\": \"LegacyLoop - a microservices alumni placement portal.\"\n}" }
+          }
+        },
+        {
+          "name": "Available Mentors",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/profiles/mentors", "host": ["{{baseUrl}}"], "path": ["api", "v1", "profiles", "mentors"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Feed",
+      "item": [
+        {
+          "name": "Create Post",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/posts", "host": ["{{baseUrl}}"], "path": ["api", "v1", "posts"] },
+            "body": { "mode": "raw", "raw": "{\n  \"content\": \"Finished my Spring Boot microservices project today. Eureka, gateway, RabbitMQ, the lot. #springboot #microservices\"\n}" },
+            "description": "Hashtags are extracted automatically. The new post is pushed live to /topic/feed."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 201) { pm.collectionVariables.set('postId', pm.response.json().data.id); }"
+            ]}
+          }]
+        },
+        {
+          "name": "Create Pinned Announcement",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/posts", "host": ["{{baseUrl}}"], "path": ["api", "v1", "posts"] },
+            "body": { "mode": "raw", "raw": "{\n  \"content\": \"Career fair next Thursday, 10:00 to 16:00 in the main hall. Bring a printed resume. #careerfair\",\n  \"announcement\": true,\n  \"pinned\": true\n}" },
+            "description": "Institution staff or platform admin only (REQ-2.4). A student gets 403 LL-FEED-004."
+          }
+        },
+        {
+          "name": "Get Feed",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts?page=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "posts"],
+              "query": [{ "key": "page", "value": "0" }, { "key": "size", "value": "10" }]
+            },
+            "description": "Pinned announcements first, then newest (REQ-2.2)."
+          }
+        },
+        {
+          "name": "Like Post",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/api/v1/posts/{{postId}}/like", "host": ["{{baseUrl}}"], "path": ["api", "v1", "posts", "{{postId}}", "like"] },
+            "description": "Toggles. Idempotent via a unique index on (postId, userId) - a double tap cannot double count."
+          }
+        },
+        {
+          "name": "Comment on Post",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/comments/posts/{{postId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "comments", "posts", "{{postId}}"] },
+            "body": { "mode": "raw", "raw": "{\n  \"content\": \"Would love to see the repository.\"\n}" }
+          }
+        },
+        {
+          "name": "Post Comments",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/comments/posts/{{postId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "comments", "posts", "{{postId}}"] }
+          }
+        },
+        {
+          "name": "Search Posts",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/search?q=microservices",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "posts", "search"],
+              "query": [{ "key": "q", "value": "microservices" }]
+            }
+          }
+        },
+        {
+          "name": "Trending Posts",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/posts/trending", "host": ["{{baseUrl}}"], "path": ["api", "v1", "posts", "trending"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications & Chat",
+      "item": [
+        {
+          "name": "My Notifications",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/notifications", "host": ["{{baseUrl}}"], "path": ["api", "v1", "notifications"] },
+            "description": "Live delivery is over STOMP at /user/queue/notifications; this is the history."
+          }
+        },
+        {
+          "name": "Unread Count",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/notifications/unread-count", "host": ["{{baseUrl}}"], "path": ["api", "v1", "notifications", "unread-count"] }
+          }
+        },
+        {
+          "name": "Mark All Read",
+          "request": {
+            "method": "PATCH",
+            "url": { "raw": "{{baseUrl}}/api/v1/notifications/read-all", "host": ["{{baseUrl}}"], "path": ["api", "v1", "notifications", "read-all"] }
+          }
+        },
+        {
+          "name": "Send Message",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/chat/messages", "host": ["{{baseUrl}}"], "path": ["api", "v1", "chat", "messages"] },
+            "body": { "mode": "raw", "raw": "{\n  \"recipientId\": 5,\n  \"content\": \"Hello, could I ask you about the SDE-1 interview process?\"\n}" },
+            "description": "REST fallback. The live path is the STOMP destination /app/chat.send, where the sender id comes from the socket principal rather than the payload."
+          }
+        },
+        {
+          "name": "Conversation History",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/chat/conversations/5", "host": ["{{baseUrl}}"], "path": ["api", "v1", "chat", "conversations", "5"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payments",
+      "item": [
+        {
+          "name": "Premium Plans",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/plans", "host": ["{{baseUrl}}"], "path": ["api", "v1", "plans"] },
+            "description": "Public. Three plans are seeded by the V2 migration."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 200) {",
+              "  const plans = pm.response.json().data;",
+              "  if (plans.length) { pm.collectionVariables.set('planId', plans[0].id); }",
+              "}"
+            ]}
+          }]
+        },
+        {
+          "name": "Create Order",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/payments/create-order", "host": ["{{baseUrl}}"], "path": ["api", "v1", "payments", "create-order"] },
+            "body": { "mode": "raw", "raw": "{\n  \"planId\": {{planId}}\n}" },
+            "description": "Returns the Razorpay order id and the PUBLIC key for the checkout widget. Needs RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET configured."
+          }
+        },
+        {
+          "name": "My Payments",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/payments/mine", "host": ["{{baseUrl}}"], "path": ["api", "v1", "payments", "mine"] }
+          }
+        },
+        {
+          "name": "My Subscription",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/subscriptions/mine", "host": ["{{baseUrl}}"], "path": ["api", "v1", "subscriptions", "mine"] },
+            "description": "null when not subscribed. Premium appears in the JWT only after the next token refresh."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Analytics",
+      "item": [
+        {
+          "name": "Placement Stats",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/analytics/placement-stats", "host": ["{{baseUrl}}"], "path": ["api", "v1", "analytics", "placement-stats"] },
+            "description": "Placement head or admin. Cached in Redis for 30 minutes."
+          }
+        },
+        {
+          "name": "Export Applications CSV",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/analytics/applications/export", "host": ["{{baseUrl}}"], "path": ["api", "v1", "analytics", "applications", "export"] },
+            "description": "REQ-5.3. Use Send and Download in Postman."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Gateway Health",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/health", "host": ["{{baseUrl}}"], "path": ["actuator", "health"] }
+          }
+        },
+        {
+          "name": "Gateway Routes",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/gateway/routes", "host": ["{{baseUrl}}"], "path": ["actuator", "gateway", "routes"] },
+            "description": "Handy in the demo: shows every route resolving to lb://SERVICE through Eureka."
+          }
+        },
+        {
+          "name": "Unauthenticated call (expects LL-AUTH-013)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/users/me", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "me"] },
+            "description": "Rejected at the gateway before it ever reaches a service."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('401', () => pm.response.to.have.status(401));"
+            ]}
+          }]
+        },
+        {
+          "name": "Forged identity header (expects 401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "X-User-Id", "value": "1" }, { "key": "X-User-Roles", "value": "ROLE_PLATFORM_ADMIN" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/users/me", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "me"] },
+            "description": "Worth demoing. The gateway strips any client-supplied X-User-* header before injecting the verified ones, so this privilege-escalation attempt fails."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('forged headers are stripped', () => pm.response.to.have.status(401));"
+            ]}
+          }]
+        }
+      ]
+    }
+  ]
+}

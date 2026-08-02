@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <property name="LOG_DIR" value="logs/core-service"/>
+    <property name="SERVICE_NAME" value="core-service"/>
+    <include resource="logback-common.xml"/>
+</configuration>

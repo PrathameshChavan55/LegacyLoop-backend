@@ -1,0 +1,266 @@
+# =============================================================================
+# docker-compose.aws.yml — EC2 deployment with AWS managed infrastructure
+#
+# USE CASE: Run on an EC2 instance where infra (MySQL, MongoDB, Redis,
+# RabbitMQ) is replaced by AWS managed services. Only the 7 Spring Boot
+# services are started here — no database/broker containers.
+#
+# USAGE:
+#   1. Copy .env.example to .env and fill in all AWS_* and AURORA_* etc. vars.
+#   2. Ensure the EC2 instance has IAM role with:
+#        - AmazonS3FullAccess (or scoped bucket policy)
+#        - AmazonRDSFullAccess (read only, for connection)
+#        - SecretsManagerReadWrite (if using Secrets Manager)
+#   3. Download the DocumentDB CA bundle to ./config/:
+#        mkdir -p config
+#        curl -o config/global-bundle.pem \
+#          https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+#   4. Start:
+#        docker compose -f docker-compose.aws.yml up -d
+#
+# NOTE: This file deliberately has NO infra services (mysql, mongodb, redis,
+#       rabbitmq). Those are provided by AWS managed services.
+# =============================================================================
+
+services:
+
+  # ============================ platform services ============================
+
+  eureka-server:
+    build:
+      context: .
+      dockerfile: eureka-server/Dockerfile
+    container_name: ll-eureka-server
+    restart: unless-stopped
+    environment:
+      EUREKA_HOSTNAME: ll-eureka-server
+      SPRING_PROFILES_ACTIVE: aws
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8761/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks: [legacyloop]
+
+  config-server:
+    build:
+      context: .
+      dockerfile: config-server/Dockerfile
+    container_name: ll-config-server
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: aws
+      EUREKA_URL: http://ll-eureka-server:8761/eureka/
+      SPRING_CLOUD_CONFIG_SERVER_NATIVE_SEARCH_LOCATIONS: file:/app/config-repo
+    ports:
+      - "8888:8888"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8888/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks: [legacyloop]
+
+  # ============================ business services ============================
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
+    container_name: ll-auth-service
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: aws
+      CONFIG_SERVER_URL: http://ll-config-server:8888
+      EUREKA_URL: http://ll-eureka-server:8761/eureka/
+      # Aurora MySQL — provide AURORA_HOST in .env
+      AURORA_HOST: ${AURORA_HOST}
+      AURORA_PORT: ${AURORA_PORT:-3306}
+      # ElastiCache — provide ELASTICACHE_HOST in .env
+      ELASTICACHE_HOST: ${ELASTICACHE_HOST}
+      ELASTICACHE_PORT: ${ELASTICACHE_PORT:-6379}
+      ELASTICACHE_AUTH_TOKEN: ${ELASTICACHE_AUTH_TOKEN}
+      # Amazon MQ — provide AMAZONMQ_HOST in .env
+      AMAZONMQ_HOST: ${AMAZONMQ_HOST}
+      AMAZONMQ_PORT: ${AMAZONMQ_PORT:-5671}
+      # Zipkin (keep for distributed tracing — deploy separately or use AWS X-Ray)
+      ZIPKIN_URL: ${ZIPKIN_URL:-http://ll-zipkin:9411/api/v2/spans}
+    ports:
+      - "8081:8081"
+    depends_on:
+      config-server:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks: [legacyloop]
+
+  core-service:
+    build:
+      context: .
+      dockerfile: core-service/Dockerfile
+    container_name: ll-core-service
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: aws
+      CONFIG_SERVER_URL: http://ll-config-server:8888
+      EUREKA_URL: http://ll-eureka-server:8761/eureka/
+      AURORA_HOST: ${AURORA_HOST}
+      AURORA_PORT: ${AURORA_PORT:-3306}
+      ELASTICACHE_HOST: ${ELASTICACHE_HOST}
+      ELASTICACHE_PORT: ${ELASTICACHE_PORT:-6379}
+      ELASTICACHE_AUTH_TOKEN: ${ELASTICACHE_AUTH_TOKEN}
+      AMAZONMQ_HOST: ${AMAZONMQ_HOST}
+      AMAZONMQ_PORT: ${AMAZONMQ_PORT:-5671}
+      ZIPKIN_URL: ${ZIPKIN_URL:-http://ll-zipkin:9411/api/v2/spans}
+      # S3 storage — forced on in core-service-aws.yml (STORAGE_LOCAL=false)
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      AWS_REGION: ${AWS_REGION:-ap-south-1}
+      # Leave blank on EC2 with IAM instance profile; SDK auto-discovers the role.
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    ports:
+      - "8082:8082"
+    depends_on:
+      config-server:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks: [legacyloop]
+
+  feed-service:
+    build:
+      context: .
+      dockerfile: feed-service/Dockerfile
+    container_name: ll-feed-service
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: aws
+      CONFIG_SERVER_URL: http://ll-config-server:8888
+      EUREKA_URL: http://ll-eureka-server:8761/eureka/
+      # DocumentDB — provide DOCDB_HOST in .env
+      DOCDB_HOST: ${DOCDB_HOST}
+      DOCDB_PORT: ${DOCDB_PORT:-27017}
+      ELASTICACHE_HOST: ${ELASTICACHE_HOST}
+      ELASTICACHE_PORT: ${ELASTICACHE_PORT:-6379}
+      ELASTICACHE_AUTH_TOKEN: ${ELASTICACHE_AUTH_TOKEN}
+      AMAZONMQ_HOST: ${AMAZONMQ_HOST}
+      AMAZONMQ_PORT: ${AMAZONMQ_PORT:-5671}
+      ZIPKIN_URL: ${ZIPKIN_URL:-http://ll-zipkin:9411/api/v2/spans}
+      # DocumentDB TLS: pass the CA bundle as a JVM trust store argument.
+      # The global-bundle.pem is mounted at /app/config/global-bundle.pem.
+      # Convert it to JKS once and mount that instead for faster startup:
+      #   keytool -import -alias docdb -file global-bundle.pem \
+      #     -keystore global-bundle.jks -storepass changeit -noprompt
+      JAVA_OPTS: >-
+        -Xms128m -Xmx320m
+        -Djavax.net.ssl.trustStore=/app/config/global-bundle.jks
+        -Djavax.net.ssl.trustStorePassword=changeit
+    ports:
+      - "8083:8083"
+    depends_on:
+      config-server:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+      # Mount the DocumentDB CA bundle into the container.
+      # Download: curl -o ./config/global-bundle.pem \
+      #   https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+      - ./config/global-bundle.jks:/app/config/global-bundle.jks:ro
+    networks: [legacyloop]
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
+    container_name: ll-payment-service
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: aws
+      CONFIG_SERVER_URL: http://ll-config-server:8888
+      EUREKA_URL: http://ll-eureka-server:8761/eureka/
+      AURORA_HOST: ${AURORA_HOST}
+      AURORA_PORT: ${AURORA_PORT:-3306}
+      AMAZONMQ_HOST: ${AMAZONMQ_HOST}
+      AMAZONMQ_PORT: ${AMAZONMQ_PORT:-5671}
+      ZIPKIN_URL: ${ZIPKIN_URL:-http://ll-zipkin:9411/api/v2/spans}
+    ports:
+      - "8084:8084"
+    depends_on:
+      config-server:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks: [legacyloop]
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    container_name: ll-api-gateway
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: aws
+      CONFIG_SERVER_URL: http://ll-config-server:8888
+      EUREKA_URL: http://ll-eureka-server:8761/eureka/
+      ELASTICACHE_HOST: ${ELASTICACHE_HOST}
+      ELASTICACHE_PORT: ${ELASTICACHE_PORT:-6379}
+      ELASTICACHE_AUTH_TOKEN: ${ELASTICACHE_AUTH_TOKEN}
+      ZIPKIN_URL: ${ZIPKIN_URL:-http://ll-zipkin:9411/api/v2/spans}
+    ports:
+      - "8080:8080"
+    depends_on:
+      config-server:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    volumes:
+      - ./logs:/app/logs
+    networks: [legacyloop]
+
+  # ============================ optional ============================
+
+  frontend:
+    profiles: ["frontend"]
+    build:
+      context: ../LegacyLoop-frontend
+      dockerfile: Dockerfile
+    container_name: ll-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+      VITE_WS_URL: ${VITE_WS_URL}
+    ports:
+      - "3001:80"
+    depends_on:
+      - api-gateway
+    networks: [legacyloop]
+
+  # Optional: keep Zipkin for distributed tracing on EC2.
+  # Replace with AWS X-Ray by removing this service and setting
+  # management.tracing.exporter.zipkin.enabled=false in application-aws.yml.
+  zipkin:
+    profiles: ["zipkin"]
+    image: openzipkin/zipkin:3
+    container_name: ll-zipkin
+    restart: unless-stopped
+    ports:
+      - "9411:9411"
+    networks: [legacyloop]
+
+networks:
+  legacyloop:
+    name: legacyloop-network
+    driver: bridge
